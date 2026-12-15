@@ -96,7 +96,7 @@ export function createPanel(root: HTMLElement, engine: GazeEngine, hooks: PanelH
       </div>
 
       <div class="sliders">
-        <label class="slider">Estabilidade (fixação) <input type="range" data-range="smooth" min="0" max="1" step="0.05" value="0.6"/></label>
+        <label class="slider">Estabilidade (fixação) <input type="range" data-range="smooth" min="0" max="1" step="0.05" value="0.45"/></label>
         <label class="slider">Tempo parado: <b data-dwell-val>1.0 s</b> <input type="range" data-range="dwell" min="0.5" max="2.0" step="0.1" value="1.0"/></label>
       </div>
 

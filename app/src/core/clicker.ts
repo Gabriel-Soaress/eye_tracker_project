@@ -87,6 +87,7 @@ export class GazeClicker {
   private cooldownUntil = 0;
 
   private lockPos: { x: number; y: number } | null = null;
+  private lockSince = 0;
   private winking = false;
   private winkKind: 'wink-left' | 'wink-right' | null = null;
   private winkStartedAt = 0;
@@ -164,6 +165,7 @@ export class GazeClicker {
 
   private resetWink() {
     this.lockPos = null;
+    this.lockSince = 0;
     this.winking = false;
     this.winkKind = null;
     this.winkStartedAt = 0;
@@ -240,7 +242,7 @@ export class GazeClicker {
       return;
     }
 
-    const asym = Math.max(f.blinkL, f.blinkR) >= 0.35 && Math.abs(f.blinkL - f.blinkR) >= 0.22;
+    const asym = Math.max(f.blinkL, f.blinkR) >= 0.48 && Math.abs(f.blinkL - f.blinkR) >= 0.28;
 
     if (this.winkRearm) {
       if (f.blinkL < 0.35 && f.blinkR < 0.35) {
@@ -250,6 +252,7 @@ export class GazeClicker {
           this.reopenSince = 0;
         }
         this.lockPos = null;
+        this.lockSince = 0;
       } else {
         this.reopenSince = 0;
       }
@@ -258,9 +261,16 @@ export class GazeClicker {
       return;
     }
 
+    // Timeout rígido de 500 ms garante que o cursor nunca fique travado por luz assimétrica
+    if (this.lockPos && t - this.lockSince > 500) {
+      this.lockPos = null;
+      this.lockSince = 0;
+    }
+
     if (asym && !this.lockPos && t >= this.cooldownUntil) {
       const p = this.engine.gazeBefore(180, t);
       this.lockPos = { x: p.x, y: p.y };
+      this.lockSince = t;
     }
 
     const leftClosed = f.blinkL >= 0.55 && f.blinkR <= 0.42 && f.blinkL - f.blinkR >= 0.28;
@@ -277,6 +287,7 @@ export class GazeClicker {
       if (!this.lockPos) {
         const p = this.engine.gazeBefore(180, t);
         this.lockPos = { x: p.x, y: p.y };
+        this.lockSince = t;
       }
       if (this.winkKind !== activeWink || !this.winkStartedAt) {
         this.winkKind = activeWink;
@@ -294,12 +305,17 @@ export class GazeClicker {
         this.winking = false;
         this.winkKind = null;
         this.winkStartedAt = 0;
+        this.lockPos = null;
+        this.lockSince = 0;
       }
     } else {
       this.winking = false;
       this.winkKind = null;
       this.winkStartedAt = 0;
-      if (!asym) this.lockPos = null;
+      if (!asym) {
+        this.lockPos = null;
+        this.lockSince = 0;
+      }
     }
     this.emitVisual(this.engine.gaze);
   }

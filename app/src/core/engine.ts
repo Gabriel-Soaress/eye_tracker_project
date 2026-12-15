@@ -61,7 +61,7 @@ export class GazeEngine {
   lastFrameAt = 0;
 
   constructor() {
-    this.setStability(0.6);
+    this.setStability(0.45);
   }
 
   get mode(): TrackMode {
@@ -120,12 +120,7 @@ export class GazeEngine {
     this.frameCbs.forEach((cb) => cb(f, t));
     if (!this.model.trained) return;
 
-    const asymBlink = f ? Math.max(f.blinkL, f.blinkR) >= 0.35 && Math.abs(f.blinkL - f.blinkR) >= 0.22 : false;
-
-    if (f && f.ok && asymBlink) {
-      // Início de piscadela assimétrica: mantém o ponto congelado sem perder o estado ativo.
-      this.lastGaze = { ...this.lastGaze, t };
-    } else if (f && f.ok) {
+    if (f && f.ok) {
       const { vec } = buildModelVector(f, this.trackMode, this.usesNeuralInModel);
       const p = this.model.predict(vec);
       const px = Math.max(-0.08, Math.min(1.08, p.x)) * innerWidth;

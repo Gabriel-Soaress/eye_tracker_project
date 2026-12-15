@@ -65,6 +65,8 @@ export function startTracking(
   const useRvfc = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
 
   let neuralBusy = false;
+  let lastNeuralStart = 0;
+  let lastNeuralMs = 0;
   let latestNeural: { yaw: number; pitch: number; t: number; inferMs: number } | null = null;
 
   const step = () => {
@@ -78,16 +80,19 @@ export function startTracking(
       lastT = t;
 
       const lm = res.faceLandmarks?.[0] ?? null;
-      const neuralEnabled = opts.isNeuralEnabled?.() ?? true;
+      const neuralEnabled = opts.isNeuralEnabled?.() ?? false;
       const neural = neuralEnabled ? (opts.getNeural?.() ?? null) : null;
 
-      // Dispara MobileGaze de forma assíncrona sem bloquear os 30 FPS do MediaPipe/piscada.
-      if (neural && lm && !neuralBusy) {
+      // Dispara MobileGaze no Web Worker com intervalo adaptativo para nunca travar o celular.
+      const minGap = Math.max(90, lastNeuralMs * 1.5);
+      if (neural && lm && !neuralBusy && t - lastNeuralStart >= minGap) {
         neuralBusy = true;
+        lastNeuralStart = t;
         void neural
           .estimate(video, lm)
           .then((r) => {
             if (r && running) {
+              lastNeuralMs = r.inferMs;
               latestNeural = { yaw: r.yaw, pitch: r.pitch, t: performance.now(), inferMs: r.inferMs };
             }
           })
@@ -97,7 +102,7 @@ export function startTracking(
           });
       }
 
-      const freshNeural = neuralEnabled && latestNeural && t - latestNeural.t < 450 ? latestNeural : null;
+      const freshNeural = neuralEnabled && latestNeural && t - latestNeural.t < 700 ? latestNeural : null;
       const features = extractFeatures(res, video.videoWidth, video.videoHeight, freshNeural);
       const neuralStatus: NeuralStatus = !neuralEnabled ? 'off' : (opts.getNeuralState?.() ?? 'off');
 
@@ -124,13 +129,15 @@ export function startTracking(
   };
 }
 
-/** Desenha contornos dos olhos e íris sobre o vídeo (modo de depuração/posicionamento). */
+/** Desenha contornos dos olhos e íris sobre o vídeo (resolução reduzida para manter 30 fps no celular). */
 export function drawEyes(canvas: HTMLCanvasElement, video: HTMLVideoElement, lm: NormalizedLandmark[] | null): void {
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+  if (!ctx || !video.videoWidth || !video.videoHeight) return;
+  const targetW = Math.min(480, video.videoWidth);
+  const targetH = Math.round((targetW * video.videoHeight) / video.videoWidth);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
   }
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (!lm) return;

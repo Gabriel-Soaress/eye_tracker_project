@@ -1,5 +1,12 @@
 # Progresso
 
+## 15/12/2026 — Correção de desempenho no celular (v0.3.1)
+
+**Corrigido**
+- **MobileGaze movido para Web Worker dedicado (`neuralWorker.ts`)** e carregado **sob demanda** (desligado por padrão em modo rápido 30 fps), com intervalo adaptativo (`max(90ms, inferMs * 1.5)`), eliminando o travamento da thread principal e o download imediato de 28,7 MB de WASM.
+- **Câmera 720p + canvas de debug limitado a 480 px** (redução de ~9× no custo de desenho do overlay no celular).
+- **Anti-travamento na piscada:** removido o congelamento incondicional em `GazeEngine` e adicionado timeout rígido de `500 ms` no travamento de piscadela do `GazeClicker`, além de estabilidade padrão ajustada para `0.45`.
+
 ## 15/12/2026 — Fase 1/2: IA Neural MobileGaze (ONNX/WebGPU) + conforto e estabilidade (v0.3)
 
 **Entregue**

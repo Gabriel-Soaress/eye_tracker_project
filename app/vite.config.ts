@@ -8,6 +8,7 @@ export default defineConfig(({ command, isPreview }) => ({
   plugins: command === 'serve' && !isPreview ? [basicSsl()] : [],
   optimizeDeps: { exclude: ['onnxruntime-web', 'onnxruntime-web/webgpu'] },
   assetsInclude: ['**/*.onnx'],
+  worker: { format: 'es' },
   server: { host: true, port: 5173 },
   build: { target: 'es2022', outDir: 'dist' },
 }));
