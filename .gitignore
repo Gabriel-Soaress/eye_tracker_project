@@ -1,0 +1,6 @@
+node_modules/
+dist/
+app/public/mediapipe/
+*.log
+.DS_Store
+.vscode/

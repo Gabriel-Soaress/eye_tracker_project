@@ -1,0 +1,103 @@
+import {
+  DrawingUtils,
+  FaceLandmarker,
+  FilesetResolver,
+  type NormalizedLandmark,
+} from '@mediapipe/tasks-vision';
+import { extractFeatures, type GazeFeatures } from './features';
+
+const WASM_PATH = `${import.meta.env.BASE_URL}mediapipe/wasm`;
+const MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+
+export async function createFaceLandmarker(): Promise<FaceLandmarker> {
+  const fileset = await FilesetResolver.forVisionTasks(WASM_PATH);
+  const options = (delegate: 'GPU' | 'CPU') => ({
+    baseOptions: { modelAssetPath: MODEL_URL, delegate },
+    runningMode: 'VIDEO' as const,
+    numFaces: 1,
+    outputFaceBlendshapes: true,
+    outputFacialTransformationMatrixes: true,
+    minFaceDetectionConfidence: 0.5,
+    minFacePresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5,
+  });
+  try {
+    return await FaceLandmarker.createFromOptions(fileset, options('GPU'));
+  } catch (err) {
+    console.warn('GPU indisponível, usando CPU', err);
+    return await FaceLandmarker.createFromOptions(fileset, options('CPU'));
+  }
+}
+
+export interface TrackFrame {
+  features: GazeFeatures | null;
+  landmarks: NormalizedLandmark[] | null;
+  /** performance.now() do quadro */
+  t: number;
+  fps: number;
+  /** tempo de inferência do quadro (ms) */
+  inferMs: number;
+}
+
+/** Processa cada novo quadro da câmera. Retorna função para parar. */
+export function startTracking(
+  video: HTMLVideoElement,
+  landmarker: FaceLandmarker,
+  onFrame: (f: TrackFrame) => void,
+): () => void {
+  let running = true;
+  let lastVideoTime = -1;
+  let lastT = 0;
+  let fps = 0;
+  const useRvfc = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+
+  const step = () => {
+    if (!running) return;
+    if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+      lastVideoTime = video.currentTime;
+      const t = performance.now();
+      const res = landmarker.detectForVideo(video, t);
+      const inferMs = performance.now() - t;
+      if (lastT) fps = fps ? fps * 0.9 + (1000 / (t - lastT)) * 0.1 : 1000 / (t - lastT);
+      lastT = t;
+      const features = extractFeatures(res, video.videoWidth, video.videoHeight);
+      onFrame({ features, landmarks: res.faceLandmarks?.[0] ?? null, t, fps, inferMs });
+    }
+    schedule();
+  };
+  const schedule = () => {
+    if (!running) return;
+    if (useRvfc) video.requestVideoFrameCallback(() => step());
+    else requestAnimationFrame(step);
+  };
+  schedule();
+  return () => {
+    running = false;
+  };
+}
+
+/** Desenha contornos dos olhos e íris sobre o vídeo (modo de depuração/posicionamento). */
+export function drawEyes(canvas: HTMLCanvasElement, video: HTMLVideoElement, lm: NormalizedLandmark[] | null): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+  }
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!lm) return;
+  const du = new DrawingUtils(ctx);
+  const lw = Math.max(1, canvas.width / 400);
+  du.drawConnectors(lm, FaceLandmarker.FACE_LANDMARKS_FACE_OVAL, { color: 'rgba(255,255,255,0.25)', lineWidth: lw });
+  du.drawConnectors(lm, FaceLandmarker.FACE_LANDMARKS_LEFT_EYE, { color: '#4ade80', lineWidth: lw });
+  du.drawConnectors(lm, FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE, { color: '#4ade80', lineWidth: lw });
+  du.drawConnectors(lm, FaceLandmarker.FACE_LANDMARKS_LEFT_IRIS, { color: '#38bdf8', lineWidth: lw * 1.5 });
+  du.drawConnectors(lm, FaceLandmarker.FACE_LANDMARKS_RIGHT_IRIS, { color: '#38bdf8', lineWidth: lw * 1.5 });
+  ctx.fillStyle = '#f43f5e';
+  for (const i of [468, 473]) {
+    ctx.beginPath();
+    ctx.arc(lm[i].x * canvas.width, lm[i].y * canvas.height, lw * 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}

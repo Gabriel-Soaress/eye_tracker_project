@@ -1,0 +1,24 @@
+{
+  "name": "eye-tracker-app",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Protótipo de rastreamento ocular acessível com a câmera do celular",
+  "type": "module",
+  "scripts": {
+    "assets": "node scripts/copy-mediapipe.mjs",
+    "dev": "npm run assets && vite --host",
+    "build": "npm run assets && tsc --noEmit && vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.4.0",
+    "peerjs": "^1.5.5",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}
