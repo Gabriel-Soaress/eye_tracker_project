@@ -3,28 +3,31 @@ import type { FaceLandmarkerResult, NormalizedLandmark } from '@mediapipe/tasks-
 /**
  * Vetor de características do olhar extraído de um quadro.
  * Ordem de `v` (ver FEATURE_NAMES):
- *  u     posição horizontal da íris dentro do olho (0 = canto esquerdo da imagem, 1 = canto direito), média dos dois olhos
- *  v     deslocamento vertical da íris em relação à linha dos cantos, normalizado pela largura do olho
- *  open  abertura da pálpebra (distância pálpebra superior–inferior / largura do olho)
+ *  u, v         posição horizontal e vertical da íris dentro do olho, média dos dois olhos
+ *  open         abertura da pálpebra (distância pálpebra superior–inferior / largura do olho)
+ *  lookX, lookY direção do olhar pelos blendshapes do MediaPipe
  *  yaw, pitch, roll  rotação da cabeça (radianos)
  *  tx, ty, tz        posição da cabeça (unidades do MediaPipe, ~cm)
  */
 export interface GazeFeatures {
   v: number[];
-  /** Probabilidade de piscada (0–1). */
+  /** Probabilidade máxima de piscada (0–1). */
   blink: number;
+  /** Probabilidade de piscada por olho (0–1). */
+  blinkL: number;
+  blinkR: number;
   /** Quadro confiável para estimar o olhar (rosto presente e olhos abertos). */
   ok: boolean;
 }
 
-export const FEATURE_NAMES = ['u', 'v', 'open', 'yaw', 'pitch', 'roll', 'tx', 'ty', 'tz'] as const;
+export const FEATURE_NAMES = ['u', 'v', 'open', 'lookX', 'lookY', 'yaw', 'pitch', 'roll', 'tx', 'ty', 'tz'] as const;
 
 /**
  * Escala mínima de cada feature para a normalização da regressão.
  * Evita que pequenas variações de uma feature quase constante na calibração
  * (ex.: cabeça parada) sejam amplificadas e gerem saltos no uso.
  */
-export const FEATURE_MIN_SCALE = [0.01, 0.01, 0.02, 0.04, 0.04, 0.04, 0.8, 0.8, 1.5];
+export const FEATURE_MIN_SCALE = [0.01, 0.01, 0.02, 0.05, 0.05, 0.04, 0.04, 0.04, 0.8, 0.8, 1.5];
 
 // Índices do Face Landmarker (478 pontos). "A" = canto à esquerda na imagem, "B" = canto à direita.
 const EYE_1 = { a: 33, b: 133, top: 159, bottom: 145, iris: 468 }; // olho que aparece à esquerda na imagem
@@ -61,13 +64,16 @@ export function extractFeatures(res: FaceLandmarkerResult, w: number, h: number)
   const e1 = eyeFeatures(lm, EYE_1, w, h);
   const e2 = eyeFeatures(lm, EYE_2, w, h);
 
-  let blink = 0;
+  const bs: Record<string, number> = {};
   const cats = res.faceBlendshapes?.[0]?.categories;
   if (cats) {
-    for (const c of cats) {
-      if (c.categoryName === 'eyeBlinkLeft' || c.categoryName === 'eyeBlinkRight') blink = Math.max(blink, c.score);
-    }
+    for (const c of cats) bs[c.categoryName] = c.score;
   }
+  const blinkL = bs.eyeBlinkLeft ?? 0;
+  const blinkR = bs.eyeBlinkRight ?? 0;
+  const blink = Math.max(blinkL, blinkR);
+  const lookX = (((bs.eyeLookOutLeft ?? 0) + (bs.eyeLookInRight ?? 0)) - ((bs.eyeLookInLeft ?? 0) + (bs.eyeLookOutRight ?? 0))) / 2;
+  const lookY = (((bs.eyeLookDownLeft ?? 0) + (bs.eyeLookDownRight ?? 0)) - ((bs.eyeLookUpLeft ?? 0) + (bs.eyeLookUpRight ?? 0))) / 2;
 
   const mat = res.facialTransformationMatrixes?.[0]?.data;
   const pose = mat ? headPose(Array.from(mat)) : { yaw: 0, pitch: 0, roll: 0, tx: 0, ty: 0, tz: 0 };
@@ -76,9 +82,11 @@ export function extractFeatures(res: FaceLandmarkerResult, w: number, h: number)
     (e1.u + e2.u) / 2,
     (e1.v + e2.v) / 2,
     (e1.open + e2.open) / 2,
+    lookX,
+    lookY,
     pose.yaw, pose.pitch, pose.roll,
     pose.tx, pose.ty, pose.tz,
   ];
-  const ok = blink < 0.6 && v.every(Number.isFinite);
-  return { v, blink, ok };
+  const ok = blink < 0.55 && v.every(Number.isFinite);
+  return { v, blink, blinkL, blinkR, ok };
 }

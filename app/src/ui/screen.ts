@@ -31,6 +31,7 @@ export function renderScreen(app: HTMLElement) {
   let remoteFps = 0;
   let rtt = NaN;
   let pingTimer = 0;
+  let legacySensor = false;
 
   const host = hostScreen({
     onCode: async (code) => {
@@ -43,13 +44,19 @@ export function renderScreen(app: HTMLElement) {
     onConnect: () => {
       status.textContent = '📱 Celular conectado';
       pair.classList.add('connected');
+      legacySensor = false;
       clearInterval(pingTimer);
       pingTimer = window.setInterval(() => host.send({ t: 'ping', ts: performance.now() }), 2000);
     },
     onData: (m) => {
       if (m.t === 'f') {
         remoteFps = m.fps;
-        engine.push(m.v ? { v: m.v, blink: m.b, ok: m.ok } : null);
+        if (m.v) legacySensor = m.bl === undefined;
+        engine.push(
+          m.v
+            ? { v: m.v, blink: m.b, blinkL: m.bl ?? m.b, blinkR: m.br ?? m.b, ok: m.ok }
+            : null,
+        );
       } else if (m.t === 'pong') {
         rtt = performance.now() - m.ts;
       }
@@ -69,8 +76,13 @@ export function renderScreen(app: HTMLElement) {
   });
 
   setInterval(() => {
-    remote.textContent = pair.classList.contains('connected')
-      ? `Sensor: ${remoteFps} fps · ida e volta da rede: ${Number.isFinite(rtt) ? rtt.toFixed(0) : '—'} ms`
-      : '';
+    if (!pair.classList.contains('connected')) {
+      remote.textContent = '';
+      return;
+    }
+    const base = `Sensor: ${remoteFps} fps · ida e volta da rede: ${Number.isFinite(rtt) ? rtt.toFixed(0) : '—'} ms`;
+    remote.textContent = legacySensor
+      ? `${base} · ⚠️ Recarregue a página no celular para ativar o clique por piscada de um olho.`
+      : base;
   }, 500);
 }

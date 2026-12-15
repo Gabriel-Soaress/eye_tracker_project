@@ -18,3 +18,6 @@ Registro das decisões técnicas e do motivo de cada uma.
 | Calibração no modo dois canais | Feita na **tela do PC**; o modelo roda no PC | O olhar aponta para o monitor; o celular só envia features (sem imagens). |
 | Reação no PC | Nível A primeiro: cursor e prancha de comunicação no navegador | Nível B (mouse real do Windows) vem depois de validar. |
 | Privacidade | Nenhuma imagem sai do celular; só números (features) trafegam | Princípio de privacidade do projeto. |
+| Calibração v0.2 | Presets de 5, 9, 13, 16 (padrão) e 25 pontos + *blendshapes* `lookX`/`lookY` + LOPO-CV | Mais pontos e validação cruzada reduzem erro sistemático e evitam sobreajuste. |
+| Clique pelo olhar | Fixação (dwell) + piscadela unilateral (wink) com *anti-drift* e exigência de assimetria | Permite testar os dois métodos; assimetria + travamento de posição evitam falsos cliques ao piscar normal ou olhar para baixo. |
+| Área pós-calibração | Grade 3×3 de botões (`data-gaze-click`) embutida e em tela cheia, incluindo Modo alvo | Isola botões de teste dos controles de configuração, evitando cliques acidentais. |

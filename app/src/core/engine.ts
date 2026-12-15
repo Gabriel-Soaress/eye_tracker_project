@@ -24,6 +24,7 @@ export class GazeEngine {
   private frameCbs = new Set<FrameCb>();
   private gazeCbs = new Set<GazeCb>();
   private lastGaze: GazePoint = { x: innerWidth / 2, y: innerHeight / 2, ok: false, t: 0 };
+  private history: GazePoint[] = [];
   private lostSince = 0;
   latest: GazeFeatures | null = null;
   lastFrameAt = 0;
@@ -53,13 +54,27 @@ export class GazeEngine {
     return this.lastGaze;
   }
 
+  /** Retorna o último ponto válido registrado antes de `msAgo` ms atrás (evita deriva ao piscar). */
+  gazeBefore(msAgo: number, now = performance.now()): GazePoint {
+    const target = now - msAgo;
+    for (let i = this.history.length - 1; i >= 0; i--) {
+      if (this.history[i].t <= target) return this.history[i];
+    }
+    return this.history[0] ?? this.lastGaze;
+  }
+
   push(f: GazeFeatures | null, t = performance.now()) {
     this.latest = f;
     this.lastFrameAt = t;
     this.frameCbs.forEach((cb) => cb(f, t));
     if (!this.model.trained) return;
 
-    if (f && f.ok) {
+    const asymBlink = f ? Math.max(f.blinkL, f.blinkR) >= 0.35 && Math.abs(f.blinkL - f.blinkR) >= 0.22 : false;
+
+    if (f && f.ok && asymBlink) {
+      // Início de piscadela assimétrica: mantém o ponto congelado sem perder o estado ativo.
+      this.lastGaze = { ...this.lastGaze, t };
+    } else if (f && f.ok) {
       const p = this.model.predict(f.v);
       const px = Math.max(-0.1, Math.min(1.1, p.x)) * innerWidth;
       const py = Math.max(-0.1, Math.min(1.1, p.y)) * innerHeight;
@@ -68,6 +83,8 @@ export class GazeEngine {
       this.lostSince = 0;
       const s = this.filter.filter(px, py, t / 1000);
       this.lastGaze = { x: s.x, y: s.y, ok: true, t };
+      this.history.push(this.lastGaze);
+      while (this.history.length > 1 && t - this.history[0].t > 600) this.history.shift();
     } else {
       if (!this.lostSince) this.lostSince = t;
       this.lastGaze = { ...this.lastGaze, ok: false, t };
@@ -78,5 +95,6 @@ export class GazeEngine {
   calibrate(samples: Sample[]) {
     this.model.fit(samples);
     this.filter.reset();
+    this.history = [];
   }
 }

@@ -1,5 +1,16 @@
 # Progresso
 
+## 15/12/2026 — Fase 1: calibração ampliada, clique pelo olhar e área de teste (v0.2)
+
+**Entregue**
+- **Calibração ampliada:** presets de **5, 9, 13, 16 (padrão) e 25 pontos** em ordem serpentina, com barra de progresso e cancelamento via `Esc`.
+- **Modelo mais preciso:** adição de *blendshapes* de direção do olhar (`lookX`, `lookY`, totalizando 11 features), ponderação igual por ponto de calibração e seleção automática de regularização via *Leave-One-Point-Out CV* (mostrando erro estimado pós-calibração).
+- **Clique pelo olhar (`GazeClicker`):**
+  - **Manter parado (dwell):** tempo configurável (0,5–2,0 s), anel de progresso no cursor e nos botões, tolerância a piscadas rápidas e margem magnética de 16 px.
+  - **Piscar um olho (wink):** detecção unilateral configurável (qualquer olho, esquerdo ou direito), exigindo assimetria entre os olhos + retenção mínima (180 ms) e travamento da posição do cursor antes do início da piscadela (*anti-drift*).
+  - Modos combináveis (**Parado ou piscar**, **Manter parado**, **Piscar um olho**, **Desativado**), com medidores ao vivo `E` / `D` e feedback sonoro/onda visual.
+- **Área de botões pós-calibração (`playground`):** grade 3×3 (Contador, Luz, Bip, cores do tema, Modo alvo com acertos e tempo médio de reação, Falar "Olá!", Zerar) exibida automaticamente após calibrar e com opção em **tela cheia**, além de integração da Prancha de comunicação com o `GazeClicker`.
+
 ## 15/12/2026 — Fase 1: protótipo web (v0.1)
 
 **Entregue**

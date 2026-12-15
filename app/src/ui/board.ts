@@ -1,6 +1,12 @@
-import type { GazeEngine } from '../core/engine';
+import type { GazeClicker } from '../core/clicker';
 
 const PHRASES = ['Sim', 'Não', 'Água', 'Estou com dor', 'Chamar alguém', 'Obrigado'];
+
+const SOURCE_LABEL: Record<string, string> = {
+  dwell: 'Fixação',
+  'wink-left': 'Piscada (E)',
+  'wink-right': 'Piscada (D)',
+};
 
 function speak(text: string) {
   try {
@@ -14,61 +20,49 @@ function speak(text: string) {
 }
 
 /**
- * Prancha de comunicação por permanência do olhar (dwell):
- * manter o olhar em um cartão por `dwellMs` seleciona e fala a frase.
+ * Prancha de comunicação integrada ao GazeClicker:
+ * seleciona cartões por fixação (dwell), piscadela unilateral ou mouse e fala a frase.
  */
-export function openBoard(engine: GazeEngine, dwellMs = 1300): Promise<void> {
+export function openBoard(clicker: GazeClicker): Promise<void> {
   return new Promise((resolve) => {
     const layer = document.createElement('div');
     layer.className = 'board-layer';
     layer.innerHTML = `
       <div class="board-top">
-        <div class="board-log" aria-live="polite">Olhe para um cartão e mantenha o olhar para selecionar.</div>
+        <div class="board-log" aria-live="polite">Olhe e mantenha parado ou pisque um olho para selecionar.</div>
         <button class="btn">Sair (Esc)</button>
       </div>
       <div class="board-grid">
-        ${PHRASES.map((p) => `<div class="board-cell"><div class="ring"></div><span>${p}</span></div>`).join('')}
+        ${PHRASES.map((p) => `<button type="button" class="board-cell" data-gaze-click><div class="ring"></div><span>${p}</span></button>`).join('')}
       </div>`;
     document.body.appendChild(layer);
-    const cells = [...layer.querySelectorAll<HTMLDivElement>('.board-cell')];
+    clicker.pushScope(layer);
+
+    const cells = [...layer.querySelectorAll<HTMLButtonElement>('.board-cell')];
     const log = layer.querySelector<HTMLDivElement>('.board-log')!;
-    const progress = new Array(cells.length).fill(0);
-    let lastT = performance.now();
-    let cooldownUntil = 0;
     const history: string[] = [];
 
-    const off = engine.onGaze((g) => {
-      const now = g.t;
-      const dt = Math.min(100, now - lastT);
-      lastT = now;
-      const el = g.ok ? document.elementFromPoint(g.x, g.y)?.closest('.board-cell') : null;
-      cells.forEach((c, i) => {
-        const inside = c === el && now > cooldownUntil;
-        progress[i] = inside ? progress[i] + dt : Math.max(0, progress[i] - dt * 2);
-        const frac = Math.min(1, progress[i] / dwellMs);
-        c.style.setProperty('--p', String(frac));
-        c.classList.toggle('hover', inside);
-        if (frac >= 1) {
-          progress.fill(0);
-          cooldownUntil = now + 900;
-          c.classList.add('selected');
-          setTimeout(() => c.classList.remove('selected'), 600);
-          const text = c.textContent!.trim();
-          history.push(text);
-          log.textContent = history.slice(-5).join(' · ');
-          speak(text);
-        }
+    cells.forEach((c) => {
+      c.addEventListener('click', () => {
+        c.classList.add('selected');
+        setTimeout(() => c.classList.remove('selected'), 600);
+        const text = c.querySelector('span')!.textContent!.trim();
+        const src = c.dataset.gazeSource;
+        const via = src ? ` (${SOURCE_LABEL[src] ?? src})` : '';
+        history.push(`${text}${via}`);
+        log.textContent = history.slice(-4).join(' · ');
+        speak(text);
       });
     });
 
     const close = () => {
-      off();
+      clicker.popScope(layer);
       removeEventListener('keydown', onKey);
       layer.remove();
       resolve();
     };
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
     addEventListener('keydown', onKey);
-    layer.querySelector('button')!.addEventListener('click', close);
+    layer.querySelector('.board-top .btn')!.addEventListener('click', close);
   });
 }

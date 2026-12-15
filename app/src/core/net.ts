@@ -3,7 +3,7 @@ import type { GazeFeatures } from './features';
 
 /** Mensagens trocadas entre o celular (sensor) e o PC (tela). Só números — nenhuma imagem trafega. */
 export type SensorMsg =
-  | { t: 'f'; v: number[] | null; b: number; ok: boolean; fps: number }
+  | { t: 'f'; v: number[] | null; b: number; bl?: number; br?: number; ok: boolean; fps: number }
   | { t: 'pong'; ts: number }
   | { t: 'hello'; ua: string };
 
@@ -74,6 +74,14 @@ export function joinScreen(
     if (conn?.open) conn.send(m);
   };
   const sendFeatures = (f: GazeFeatures | null, fps: number) =>
-    send({ t: 'f', v: f ? f.v.map((x) => +x.toFixed(5)) : null, b: f ? +f.blink.toFixed(3) : 1, ok: !!f?.ok, fps: Math.round(fps) });
+    send({
+      t: 'f',
+      v: f ? f.v.map((x) => +x.toFixed(5)) : null,
+      b: f ? +f.blink.toFixed(3) : 1,
+      bl: f ? +f.blinkL.toFixed(3) : 1,
+      br: f ? +f.blinkR.toFixed(3) : 1,
+      ok: !!f?.ok,
+      fps: Math.round(fps),
+    });
   return { peer, sendFeatures, send };
 }
