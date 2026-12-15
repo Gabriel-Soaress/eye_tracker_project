@@ -1,5 +1,11 @@
-import type { GazeEngine } from '../core/engine';
-import { CALIB_PRESETS, runCalibration, type CalibPresetCount } from '../core/calibration';
+import type { GazeEngine, TrackMode } from '../core/engine';
+import {
+  CALIB_PRESETS,
+  runCalibration,
+  runSmoothPursuitCalibration,
+  type CalibPresetCount,
+  type CalibrationResult,
+} from '../core/calibration';
 import { runEvaluation, showEvalResult } from '../core/evaluation';
 import { GazeClicker, type ClickMode, type WinkEye } from '../core/clicker';
 import { openBoard } from './board';
@@ -27,8 +33,8 @@ const PRESET_COUNTS: CalibPresetCount[] = [5, 9, 13, 16, 25];
 
 /**
  * Painel de controle comum aos modos "PC" e "Local":
- * calibração, configuração de clique (fixação/piscadela), cursor do olhar,
- * área de botões pós-calibração, teste de precisão e prancha de comunicação.
+ * modo de mira (híbrido vs só olhos), calibração suave (Smooth Pursuit) ou por pontos,
+ * configuração de clique (fixação/piscadela), estabilidade I-VT, ímã nos botões e testes.
  */
 export function createPanel(root: HTMLElement, engine: GazeEngine, hooks: PanelHooks = {}) {
   const clicker = new GazeClicker(engine);
@@ -46,14 +52,24 @@ export function createPanel(root: HTMLElement, engine: GazeEngine, hooks: PanelH
       </div>
 
       <div class="calib-row">
-        <span class="ctrl-label">Pontos de calibração:</span>
-        <div class="seg" data-seg="pts">
-          ${PRESET_COUNTS.map((n) => `<button type="button" data-pts="${n}" class="${n === 16 ? 'active' : ''}">${n}</button>`).join('')}
+        <div class="ctrl-group">
+          <span class="ctrl-label">Modo de mira:</span>
+          <div class="seg" data-seg="track">
+            <button type="button" data-track="hybrid" class="active">Olho + Cabeça (confortável)</button>
+            <button type="button" data-track="eye">Só Olhos (cabeça parada)</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <span class="ctrl-label">Pontos fixos:</span>
+          <div class="seg" data-seg="pts">
+            ${PRESET_COUNTS.map((n) => `<button type="button" data-pts="${n}" class="${n === 16 ? 'active' : ''}">${n}</button>`).join('')}
+          </div>
         </div>
       </div>
 
       <div class="panel-buttons">
-        <button class="btn primary" data-act="cal">Calibrar (16 pontos)</button>
+        <button class="btn primary" data-act="cal-pursuit">Calibração suave (~16 s)</button>
+        <button class="btn" data-act="cal-pts">Pontos fixos (16)</button>
         <button class="btn" data-act="test" disabled>Testar precisão</button>
         <button class="btn" data-act="board" disabled>Prancha de comunicação</button>
         <button class="btn" data-act="pg-full" disabled>Botões em tela cheia</button>
@@ -80,11 +96,14 @@ export function createPanel(root: HTMLElement, engine: GazeEngine, hooks: PanelH
       </div>
 
       <div class="sliders">
-        <label class="slider">Suavização <input type="range" data-range="smooth" min="0" max="1" step="0.05" value="0.5"/></label>
+        <label class="slider">Estabilidade (fixação) <input type="range" data-range="smooth" min="0" max="1" step="0.05" value="0.6"/></label>
         <label class="slider">Tempo parado: <b data-dwell-val>1.0 s</b> <input type="range" data-range="dwell" min="0.5" max="2.0" step="0.1" value="1.0"/></label>
       </div>
 
-      <label class="check"><input type="checkbox" checked/> Mostrar cursor do olhar</label>
+      <div class="checks-row">
+        <label class="check"><input type="checkbox" data-cursor-toggle checked/> Mostrar cursor do olhar</label>
+        <label class="check"><input type="checkbox" data-magnet-toggle checked/> Ímã nos botões</label>
+      </div>
       <p class="panel-msg"></p>
     </section>`,
   );
@@ -94,7 +113,8 @@ export function createPanel(root: HTMLElement, engine: GazeEngine, hooks: PanelH
   const calibState = panel.querySelector<HTMLSpanElement>('.calib-state')!;
   const statusDot = panel.querySelector<HTMLSpanElement>('.dot-status')!;
   const btn = (a: string) => panel.querySelector<HTMLButtonElement>(`[data-act="${a}"]`)!;
-  const cursorToggle = panel.querySelector<HTMLInputElement>('.check input')!;
+  const cursorToggle = panel.querySelector<HTMLInputElement>('[data-cursor-toggle]')!;
+  const magnetToggle = panel.querySelector<HTMLInputElement>('[data-magnet-toggle]')!;
   const blinkBarL = panel.querySelector<HTMLElement>('.blink-bar i[data-eye="l"]')!;
   const blinkBarR = panel.querySelector<HTMLElement>('.blink-bar i[data-eye="r"]')!;
   const dwellVal = panel.querySelector<HTMLElement>('[data-dwell-val]')!;
@@ -108,11 +128,37 @@ export function createPanel(root: HTMLElement, engine: GazeEngine, hooks: PanelH
   document.body.appendChild(cursor);
 
   let selectedPts: CalibPresetCount = 16;
+  let lastCalib: CalibrationResult | null = null;
+
+  const formatCalibStatus = (r: CalibrationResult) => {
+    const kind = r.kind === 'pursuit' ? `Suave (${r.points} regiões)` : `${r.points} pts`;
+    const neural = engine.usesNeural ? 'IA Neural' : 'Landmarks';
+    const mode = engine.mode === 'hybrid' ? 'Híbrido' : 'Só olhos';
+    const cv = Number.isFinite(engine.model.cvErrorPct) ? ` · erro est. ${engine.model.cvErrorPct.toFixed(1)}%` : '';
+    const weak = r.weakPoints ? ` · ${r.weakPoints} fraca(s)` : '';
+    return `Calibrado (${kind} · ${neural} · ${mode} · ${r.samples} amostras${cv}${weak})`;
+  };
+
+  panel.querySelectorAll<HTMLButtonElement>('[data-seg="track"] button').forEach((b) => {
+    b.addEventListener('click', () => {
+      const m = b.dataset.track as TrackMode;
+      engine.setTrackMode(m);
+      panel.querySelectorAll('[data-seg="track"] button').forEach((x) => x.classList.toggle('active', x === b));
+      if (lastCalib) {
+        calibState.textContent = formatCalibStatus(lastCalib);
+        msg.textContent =
+          m === 'hybrid'
+            ? 'Modo Híbrido (Olho + Cabeça) ativo. Se calibrou com a cabeça imóvel, recalibre mexendo levemente a cabeça.'
+            : 'Modo Só Olhos ativo (pose da cabeça removida da regressão).';
+      }
+    });
+  });
+
   panel.querySelectorAll<HTMLButtonElement>('[data-seg="pts"] button').forEach((b) => {
     b.addEventListener('click', () => {
       selectedPts = +b.dataset.pts! as CalibPresetCount;
       panel.querySelectorAll('[data-seg="pts"] button').forEach((x) => x.classList.toggle('active', x === b));
-      btn('cal').textContent = `Calibrar (${selectedPts} pontos)`;
+      btn('cal-pts').textContent = `Pontos fixos (${selectedPts})`;
     });
   });
 
@@ -131,7 +177,7 @@ export function createPanel(root: HTMLElement, engine: GazeEngine, hooks: PanelH
   });
 
   panel.querySelector<HTMLInputElement>('input[data-range="smooth"]')!.addEventListener('input', (e) => {
-    engine.setSmoothing(+(e.target as HTMLInputElement).value);
+    engine.setStability(+(e.target as HTMLInputElement).value);
   });
 
   panel.querySelector<HTMLInputElement>('input[data-range="dwell"]')!.addEventListener('input', (e) => {
@@ -140,8 +186,20 @@ export function createPanel(root: HTMLElement, engine: GazeEngine, hooks: PanelH
     dwellVal.textContent = `${sec.toFixed(1)} s`;
   });
 
+  magnetToggle.addEventListener('change', () => {
+    clicker.magnetEnabled = magnetToggle.checked;
+  });
+
   let pendingCursor = false;
-  let lastVisual = { x: innerWidth / 2, y: innerHeight / 2, ok: false, dwellProgress: 0, winking: false, locked: false };
+  let lastVisual = {
+    x: innerWidth / 2,
+    y: innerHeight / 2,
+    ok: false,
+    dwellProgress: 0,
+    winking: false,
+    locked: false,
+    snapped: false,
+  };
   clicker.onVisual((v) => {
     lastVisual = v;
     if (pendingCursor) return;
@@ -154,6 +212,7 @@ export function createPanel(root: HTMLElement, engine: GazeEngine, hooks: PanelH
       cursor.classList.toggle('lost', !lastVisual.ok);
       cursor.classList.toggle('winking', lastVisual.winking);
       cursor.classList.toggle('locked', lastVisual.locked);
+      cursor.classList.toggle('snapped', lastVisual.snapped);
     });
   });
 
@@ -177,7 +236,9 @@ export function createPanel(root: HTMLElement, engine: GazeEngine, hooks: PanelH
     statusDot.title = stale
       ? 'Sem dados da câmera'
       : f?.ok
-        ? 'Olhos detectados'
+        ? f.neural
+          ? 'Olhos + IA Neural ativos'
+          : 'Olhos detectados (landmarks)'
         : f
           ? 'Piscando / olhos fechados'
           : 'Rosto não encontrado';
@@ -193,20 +254,18 @@ export function createPanel(root: HTMLElement, engine: GazeEngine, hooks: PanelH
       .forEach((x) => (x.disabled = b || (!engine.model.trained && ['test', 'board', 'pg-full'].includes(x.dataset.act!))));
   };
 
-  async function calibrate(count: CalibPresetCount) {
-    const preset = CALIB_PRESETS[count];
+  async function runCalibFlow(runner: () => Promise<CalibrationResult>) {
     setBusy(true);
     clicker.setPaused(true);
     msg.textContent = '';
     await enterFullscreen();
-    hooks.onActivity?.('Calibrando — olhe para os pontos na tela');
+    hooks.onActivity?.('Calibrando — acompanhe o alvo na tela');
     try {
-      const r = await runCalibration(engine, preset);
-      const cvPart = Number.isFinite(r.cvErrorPct) ? ` · erro est. ${r.cvErrorPct.toFixed(1)}%` : '';
-      const weakPart = r.weakPoints ? `, ${r.weakPoints} ponto(s) fracos` : '';
-      calibState.textContent = `Calibrado (${r.points} pts · ${r.samples} amostras${cvPart}${weakPart})`;
+      const r = await runner();
+      lastCalib = r;
+      calibState.textContent = formatCalibStatus(r);
       msg.textContent = r.weakPoints
-        ? 'Alguns pontos tiveram poucas amostras. Teste abaixo ou recalibre se precisar.'
+        ? 'Algumas regiões tiveram poucas amostras. Teste os botões abaixo ou recalibre se precisar.'
         : 'Pronto! Teste os botões abaixo olhando e mantendo parado ou piscando um olho.';
       playground.setVisible(true);
     } catch (e) {
@@ -218,7 +277,12 @@ export function createPanel(root: HTMLElement, engine: GazeEngine, hooks: PanelH
     }
   }
 
-  btn('cal').addEventListener('click', () => calibrate(selectedPts));
+  btn('cal-pursuit').addEventListener('click', () =>
+    runCalibFlow(() => runSmoothPursuitCalibration(engine, { trackMode: engine.mode })),
+  );
+  btn('cal-pts').addEventListener('click', () =>
+    runCalibFlow(() => runCalibration(engine, { ...CALIB_PRESETS[selectedPts], trackMode: engine.mode })),
+  );
   btn('test').addEventListener('click', async () => {
     setBusy(true);
     clicker.setPaused(true);

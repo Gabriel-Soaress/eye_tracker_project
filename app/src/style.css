@@ -44,10 +44,18 @@ h1, h2 { margin: 0; }
 .status { margin-left: auto; color: var(--muted); font-size: 0.9rem; text-align: right; }
 
 /* Pré-visualização da câmera (espelhada) */
+.tracker-wrap { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; margin-bottom: 0.8rem; }
 .preview { position: relative; width: 100%; max-width: 480px; border-radius: 14px; overflow: hidden; background: #000; margin: 0 auto; }
 .preview video, .preview canvas { display: block; width: 100%; transform: scaleX(-1); }
 .preview canvas { position: absolute; inset: 0; height: 100%; }
 .preview-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 0.35rem 0.6rem; font-size: 0.75rem; background: rgba(0,0,0,0.55); }
+.tracker-controls { width: 100%; max-width: 480px; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.55rem 0.8rem; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+.neural-badge { font-size: 0.8rem; padding: 0.22rem 0.55rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
+.neural-badge[data-state='ok'] { border-color: var(--ok); color: var(--ok); }
+.neural-badge[data-state='loading'] { border-color: var(--accent); color: var(--accent); }
+.neural-badge[data-state='error'] { border-color: var(--warn); color: var(--warn); }
+.check.compact, .slider.compact { margin-top: 0; font-size: 0.85rem; }
+.zoom-wrap { width: 100%; }
 
 /* Painel */
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 1rem; margin-bottom: 1rem; }
@@ -77,7 +85,7 @@ h1, h2 { margin: 0; }
 .seg button.active { background: var(--accent); color: #04121c; font-weight: 600; }
 
 .panel-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; }
-.sliders { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
+.sliders, .checks-row { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
 .slider, .check { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.75rem; color: var(--muted); }
 .slider input { flex: 1; max-width: 220px; }
 .slider b { color: var(--text); font-weight: 600; min-width: 3.2em; }
@@ -96,6 +104,7 @@ h1, h2 { margin: 0; }
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
   mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
 }
+.gaze-cursor.snapped { border-color: var(--ok); background: rgba(74,222,128,0.16); box-shadow: 0 0 22px rgba(74,222,128,0.55); }
 .gaze-cursor.lost { opacity: 0.3; border-style: dashed; }
 .gaze-cursor.winking, .gaze-cursor.locked { border-color: var(--warn); background: rgba(250,204,21,0.22); box-shadow: 0 0 22px rgba(250,204,21,0.7); }
 
@@ -111,13 +120,15 @@ h1, h2 { margin: 0; }
 
 /* Calibração e teste */
 .calib-layer { position: fixed; inset: 0; background: #05070f; z-index: 900; cursor: none; }
+.calib-trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .calib-progress { position: fixed; top: 1rem; left: 50%; transform: translateX(-50%); font-size: 0.9rem; color: var(--muted); background: rgba(20,27,49,0.75); padding: 0.35rem 0.85rem; border-radius: 999px; border: 1px solid var(--line); }
-.calib-msg { position: absolute; top: 40%; width: 100%; text-align: center; font-size: 1.3rem; color: var(--muted); transition: opacity 0.4s; line-height: 1.6; }
+.calib-msg { position: absolute; top: 38%; width: 100%; padding: 0 1rem; text-align: center; font-size: 1.3rem; color: var(--muted); transition: opacity 0.4s; line-height: 1.6; }
 .calib-dot {
   position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
   background: rgba(250,204,21,0.25); border: 2px solid var(--warn);
   transition: left 0.4s ease, top 0.4s ease; display: grid; place-items: center;
 }
+.calib-dot.pursuit { transition: none; border-color: var(--accent); background: rgba(56,189,248,0.28); box-shadow: 0 0 24px rgba(56,189,248,0.65); }
 .calib-dot span { width: 8px; height: 8px; border-radius: 50%; background: #fff; }
 .calib-dot.collecting { animation: shrink var(--collect-ms, 1000ms) ease-in forwards; }
 .calib-dot.target { border-color: var(--ok); background: rgba(74,222,128,0.2); }

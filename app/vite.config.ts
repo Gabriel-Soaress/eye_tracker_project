@@ -6,6 +6,8 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
 export default defineConfig(({ command, isPreview }) => ({
   base: './',
   plugins: command === 'serve' && !isPreview ? [basicSsl()] : [],
+  optimizeDeps: { exclude: ['onnxruntime-web', 'onnxruntime-web/webgpu'] },
+  assetsInclude: ['**/*.onnx'],
   server: { host: true, port: 5173 },
   build: { target: 'es2022', outDir: 'dist' },
 }));

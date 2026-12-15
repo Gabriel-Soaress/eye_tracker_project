@@ -1,15 +1,13 @@
-import { FEATURE_MIN_SCALE } from './features';
-
 export interface Sample {
   f: number[];
   /** alvo normalizado na tela (0–1) */
   x: number;
   y: number;
-  /** índice do ponto de calibração para ponderação e validação cruzada */
+  /** índice do ponto/região de calibração para ponderação e validação cruzada */
   group?: number;
 }
 
-/** Expansão de termos: bias + lineares + termos quadráticos (íris e blendshapes de olhar). */
+/** Expansão de termos: bias + lineares + termos quadráticos nos pares de olhar (íris, blendshapes e neural/cabeça). */
 function expand(z: number[], useQuad: boolean): number[] {
   if (!useQuad) return [1, ...z];
   const u = z[0], v = z[1];
@@ -17,6 +15,10 @@ function expand(z: number[], useQuad: boolean): number[] {
   if (z.length >= 5) {
     const lx = z[3], ly = z[4];
     out.push(lx * lx, ly * ly, lx * ly);
+  }
+  if (z.length >= 7) {
+    const a = z[5], b = z[6];
+    out.push(a * a, b * b, a * b);
   }
   return out;
 }
@@ -50,8 +52,8 @@ const LAMBDAS = [0.003, 0.01, 0.03, 0.1, 0.3, 1.0];
 
 /**
  * Regressão ridge que mapeia features do olhar → ponto normalizado da tela.
- * Usa ponderação igual por ponto de calibração e escolhe a regularização via
- * Leave-One-Point-Out CV para evitar sobreajuste.
+ * Usa ponderação igual por região/ponto de calibração e escolhe a regularização via
+ * Leave-One-Group-Out CV para evitar sobreajuste.
  */
 export class GazeModel {
   private mean: number[] = [];
@@ -67,7 +69,7 @@ export class GazeModel {
     return f.map((x, i) => Math.max(-5, Math.min(5, (x - this.mean[i]) / this.scale[i])));
   }
 
-  fit(samples: Sample[]): void {
+  fit(samples: Sample[], minScales?: number[]): void {
     if (samples.length < 8) throw new Error('Amostras insuficientes para calibrar.');
     const d = samples[0].f.length;
 
@@ -94,7 +96,7 @@ export class GazeModel {
       const w = 1 / (K * grp.length);
       for (const s of grp) s.f.forEach((x, i) => (variance[i] += w * (x - this.mean[i]) ** 2));
     }
-    this.scale = variance.map((v, i) => Math.max(Math.sqrt(v), FEATURE_MIN_SCALE[i] ?? 1e-3));
+    this.scale = variance.map((v, i) => Math.max(Math.sqrt(v), minScales?.[i] ?? 1e-2));
     this.useQuad = K >= 9;
 
     const p = expand(this.norm(samples[0].f), this.useQuad).length;

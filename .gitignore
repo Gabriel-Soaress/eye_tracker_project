@@ -1,6 +1,8 @@
 node_modules/
 dist/
 app/public/mediapipe/
+app/public/ort/
+app/public/models/
 *.log
 .DS_Store
 .vscode/

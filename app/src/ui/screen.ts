@@ -32,6 +32,7 @@ export function renderScreen(app: HTMLElement) {
   let rtt = NaN;
   let pingTimer = 0;
   let legacySensor = false;
+  let neuralInfo = '';
 
   const host = hostScreen({
     onCode: async (code) => {
@@ -45,18 +46,46 @@ export function renderScreen(app: HTMLElement) {
       status.textContent = '📱 Celular conectado';
       pair.classList.add('connected');
       legacySensor = false;
+      neuralInfo = '';
       clearInterval(pingTimer);
       pingTimer = window.setInterval(() => host.send({ t: 'ping', ts: performance.now() }), 2000);
     },
     onData: (m) => {
       if (m.t === 'f') {
         remoteFps = m.fps;
-        if (m.v) legacySensor = m.bl === undefined;
-        engine.push(
-          m.v
-            ? { v: m.v, blink: m.b, blinkL: m.bl ?? m.b, blinkR: m.br ?? m.b, ok: m.ok }
-            : null,
-        );
+        if (m.nb === 'webgpu' || m.nb === 'wasm') {
+          neuralInfo = `IA Neural: ${m.nb.toUpperCase()}${m.nm ? ` (${m.nm} ms)` : ''}`;
+        } else if (m.nb === 'loading') {
+          neuralInfo = 'IA Neural: carregando no celular…';
+        } else if (m.nb === 'off') {
+          neuralInfo = 'IA Neural: desligada';
+        } else if (m.nb === 'error') {
+          neuralInfo = 'IA Neural: fallback landmarks';
+        }
+        if (m.v) {
+          legacySensor = m.bl === undefined || m.h === undefined;
+          const head: [number, number, number, number, number, number] =
+            m.h && m.h.length >= 6
+              ? [m.h[0], m.h[1], m.h[2], m.h[3], m.h[4], m.h[5]]
+              : m.v.length >= 11
+                ? [m.v[5], m.v[6], m.v[7], m.v[8], m.v[9], m.v[10]]
+                : [0, 0, 0, 0, 0, 0];
+          const eyeVec =
+            m.h !== undefined
+              ? m.v
+              : [m.v[0] ?? 0, m.v[1] ?? 0, m.v[2] ?? 0, m.v[3] ?? 0, m.v[4] ?? 0, 0, 0];
+          engine.push({
+            v: eyeVec,
+            head,
+            neural: !!m.n,
+            blink: m.b,
+            blinkL: m.bl ?? m.b,
+            blinkR: m.br ?? m.b,
+            ok: m.ok,
+          });
+        } else {
+          engine.push(null);
+        }
       } else if (m.t === 'pong') {
         rtt = performance.now() - m.ts;
       }
@@ -80,9 +109,10 @@ export function renderScreen(app: HTMLElement) {
       remote.textContent = '';
       return;
     }
-    const base = `Sensor: ${remoteFps} fps · ida e volta da rede: ${Number.isFinite(rtt) ? rtt.toFixed(0) : '—'} ms`;
-    remote.textContent = legacySensor
-      ? `${base} · ⚠️ Recarregue a página no celular para ativar o clique por piscada de um olho.`
-      : base;
+    const parts = [`Sensor: ${remoteFps} fps`];
+    if (neuralInfo) parts.push(neuralInfo);
+    parts.push(`rede: ${Number.isFinite(rtt) ? rtt.toFixed(0) : '—'} ms`);
+    if (legacySensor) parts.push('⚠️ Recarregue a página no celular para ativar a IA Neural e o novo rastreamento.');
+    remote.textContent = parts.join(' · ');
   }, 500);
 }

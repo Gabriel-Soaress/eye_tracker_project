@@ -32,7 +32,7 @@ export function renderSensor(app: HTMLElement, params: URLSearchParams) {
         <li>Fique a ~50 cm. Os olhos devem aparecer verdes/azuis na imagem.</li>
         <li>Depois de calibrar, <b>não mova o celular</b>.</li>
       </ol>
-      <label class="check"><input type="checkbox" checked/> Mostrar imagem (desligue para economizar bateria)</label>
+      <label class="check"><input type="checkbox" data-show-preview checked/> Mostrar imagem (desligue para economizar bateria)</label>
     </main>`;
   const status = app.querySelector<HTMLSpanElement>('.status')!;
   const state = app.querySelector<HTMLDivElement>('.sensor-state')!;
@@ -63,17 +63,17 @@ export function renderSensor(app: HTMLElement, params: URLSearchParams) {
   mountTracker(
     body,
     (f) => {
-      if (connected) link.sendFeatures(f.features, f.fps);
+      if (connected) link.sendFeatures(f.features, f.fps, f.neuralStatus, f.neuralMs);
     },
     (s) => (status.textContent = s),
   )
     .then(({ preview }) => {
-      app.querySelector<HTMLInputElement>('.check input')!.addEventListener('change', (e) => {
+      app.querySelector<HTMLInputElement>('[data-show-preview]')!.addEventListener('change', (e) => {
         preview.hidden = !(e.target as HTMLInputElement).checked;
       });
     })
     .catch((e: Error) => {
       status.textContent = 'Erro';
-      body.innerHTML = `<p class="error">${e.message}</p>`;
+      body.insertAdjacentHTML('afterbegin', `<p class="error">${e.message}</p>`);
     });
 }

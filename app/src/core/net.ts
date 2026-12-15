@@ -1,9 +1,22 @@
 import Peer, { type DataConnection } from 'peerjs';
 import type { GazeFeatures } from './features';
+import type { NeuralStatus } from './tracker';
 
 /** Mensagens trocadas entre o celular (sensor) e o PC (tela). Só números — nenhuma imagem trafega. */
 export type SensorMsg =
-  | { t: 'f'; v: number[] | null; b: number; bl?: number; br?: number; ok: boolean; fps: number }
+  | {
+      t: 'f';
+      v: number[] | null;
+      h?: number[];
+      n?: boolean;
+      nb?: NeuralStatus;
+      nm?: number;
+      b: number;
+      bl?: number;
+      br?: number;
+      ok: boolean;
+      fps: number;
+    }
   | { t: 'pong'; ts: number }
   | { t: 'hello'; ua: string };
 
@@ -56,7 +69,11 @@ export function joinScreen(
     onClose: () => void;
     onError: (err: Error) => void;
   },
-): { peer: Peer; sendFeatures: (f: GazeFeatures | null, fps: number) => void; send: (m: SensorMsg) => void } {
+): {
+  peer: Peer;
+  sendFeatures: (f: GazeFeatures | null, fps: number, nb?: NeuralStatus, nm?: number) => void;
+  send: (m: SensorMsg) => void;
+} {
   const peer = new Peer({ debug: 1 });
   let conn: DataConnection | null = null;
   peer.on('error', (e) => handlers.onError(e as Error));
@@ -73,10 +90,14 @@ export function joinScreen(
   const send = (m: SensorMsg) => {
     if (conn?.open) conn.send(m);
   };
-  const sendFeatures = (f: GazeFeatures | null, fps: number) =>
+  const sendFeatures = (f: GazeFeatures | null, fps: number, nb?: NeuralStatus, nm?: number) =>
     send({
       t: 'f',
       v: f ? f.v.map((x) => +x.toFixed(5)) : null,
+      h: f ? f.head.map((x) => +x.toFixed(4)) : undefined,
+      n: !!f?.neural,
+      nb,
+      nm: nm ? Math.round(nm) : 0,
       b: f ? +f.blink.toFixed(3) : 1,
       bl: f ? +f.blinkL.toFixed(3) : 1,
       br: f ? +f.blinkR.toFixed(3) : 1,

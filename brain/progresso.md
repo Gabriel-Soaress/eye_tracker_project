@@ -1,5 +1,15 @@
 # Progresso
 
+## 15/12/2026 — Fase 1/2: IA Neural MobileGaze (ONNX/WebGPU) + conforto e estabilidade (v0.3)
+
+**Entregue**
+- **Modelo neural de olhar no navegador (`NeuralGaze`):** integração do **MobileGaze (`gaze_mobileone_s0.onnx`, ~5 MB, licença MIT)** rodando localmente via `onnxruntime-web/webgpu` (com warmup automático e fallback transparente para WASM). Recorta o rosto diretamente do vídeo 1080p em alta resolução (antes do downscale do MediaPipe) de forma assíncrona, mantendo os 30 FPS da detecção de piscada.
+- **Desacoplamento cabeça × olho + Modo Híbrido:** remoção dos 6 parâmetros ruidosos de pose da regressão de olho puro; agora o usuário escolhe entre **Olho + Cabeça (confortável)** (usa apenas `yaw` e `pitch` naturais junto com olho + rede neural) ou **Só Olhos (cabeça parada)**, com re-ajuste instantâneo sem precisar recalibrar.
+- **Calibração contínua (*Smooth Pursuit*):** nova calibração padrão (~16 s) acompanhando uma bolinha suave que percorre perímetro e quadrantes internos (16 regiões 4×4) com compensação de latência visual humana (120 ms) — mantendo pontos fixos (5/9/13/16/25) como alternativa.
+- **Filtro I-VT (Fixação vs. Sacada):** pré-filtro mediana de 3 quadros + zona morta firme durante fixação + liberação rápida em sacadas (elimina efeito "arrastar na lama").
+- **Snap magnético real nos botões:** margem de 32 px + histerese de saída de 18 px + atração visual suave do cursor para o centro do alvo (toggle `Ímã nos botões`).
+- **Captura aprimorada:** câmera frontal solicitada em até 1080p com controle de zoom quando suportado pelo aparelho.
+
 ## 15/12/2026 — Fase 1: calibração ampliada, clique pelo olhar e área de teste (v0.2)
 
 **Entregue**

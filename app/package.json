@@ -5,13 +5,14 @@
   "description": "Protótipo de rastreamento ocular acessível com a câmera do celular",
   "type": "module",
   "scripts": {
-    "assets": "node scripts/copy-mediapipe.mjs",
+    "assets": "node scripts/prepare-assets.mjs",
     "dev": "npm run assets && vite --host",
     "build": "npm run assets && tsc --noEmit && vite build",
     "preview": "vite preview --host"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.4.0",
+    "onnxruntime-web": "^1.31.1",
     "peerjs": "^1.5.5",
     "qrcode": "^1.5.4"
   },

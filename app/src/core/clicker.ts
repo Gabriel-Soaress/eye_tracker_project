@@ -19,12 +19,14 @@ export interface CursorVisualState {
   dwellProgress: number;
   winking: boolean;
   locked: boolean;
+  snapped: boolean;
 }
 
 type ClickCb = (ev: GazeClickEvent) => void;
 type VisualCb = (state: CursorVisualState) => void;
 
-const MAGNET_PX = 16;
+const MAGNET_PX = 32;
+const EXIT_HYSTERESIS_PX = 18;
 
 let audioCtx: AudioContext | null = null;
 function playClickSound() {
@@ -70,6 +72,7 @@ export class GazeClicker {
   dwellMs = 1000;
   winkEye: WinkEye = 'any';
   winkHoldMs = 180;
+  magnetEnabled = true;
   paused = false;
 
   private scopes: HTMLElement[] = [];
@@ -97,6 +100,7 @@ export class GazeClicker {
     dwellProgress: 0,
     winking: false,
     locked: false,
+    snapped: false,
   };
 
   private unsubs: (() => void)[] = [];
@@ -170,10 +174,12 @@ export class GazeClicker {
   private findTarget(x: number, y: number): HTMLElement | null {
     const root: ParentNode = this.scopes[this.scopes.length - 1] ?? document;
     const candidates = root.querySelectorAll<HTMLElement>('[data-gaze-click]');
+    const pad = this.magnetEnabled ? MAGNET_PX : 0;
     let insideBest: HTMLElement | null = null;
     let insideDist = Infinity;
     let nearBest: HTMLElement | null = null;
     let nearDist = Infinity;
+    let keepCurrent = false;
 
     for (const el of candidates) {
       if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') continue;
@@ -191,18 +197,33 @@ export class GazeClicker {
           insideBest = el;
         }
       } else if (
-        x >= r.left - MAGNET_PX &&
-        x <= r.right + MAGNET_PX &&
-        y >= r.top - MAGNET_PX &&
-        y <= r.bottom + MAGNET_PX
+        pad > 0 &&
+        x >= r.left - pad &&
+        x <= r.right + pad &&
+        y >= r.top - pad &&
+        y <= r.bottom + pad
       ) {
         if (dist < nearDist) {
           nearDist = dist;
           nearBest = el;
         }
       }
+
+      if (this.magnetEnabled && el === this.currentTarget) {
+        const exitPad = MAGNET_PX + EXIT_HYSTERESIS_PX;
+        if (
+          x >= r.left - exitPad &&
+          x <= r.right + exitPad &&
+          y >= r.top - exitPad &&
+          y <= r.bottom + exitPad
+        ) {
+          keepCurrent = true;
+        }
+      }
     }
-    return insideBest ?? nearBest;
+    if (insideBest) return insideBest;
+    if (keepCurrent && this.currentTarget) return this.currentTarget;
+    return nearBest;
   }
 
   private handleFrame(f: GazeFeatures | null, t: number) {
@@ -367,13 +388,29 @@ export class GazeClicker {
 
   private emitVisual(g: GazePoint) {
     const allowDwell = this.mode === 'dwell' || this.mode === 'both';
+    let vx = this.lockPos ? this.lockPos.x : g.x;
+    let vy = this.lockPos ? this.lockPos.y : g.y;
+    let snapped = false;
+
+    if (this.magnetEnabled && this.currentTarget && !this.lockPos && !this.paused) {
+      const r = this.currentTarget.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        const cx = (r.left + r.right) / 2;
+        const cy = (r.top + r.bottom) / 2;
+        vx = vx * 0.3 + cx * 0.7;
+        vy = vy * 0.3 + cy * 0.7;
+        snapped = true;
+      }
+    }
+
     const state: CursorVisualState = {
-      x: this.lockPos ? this.lockPos.x : g.x,
-      y: this.lockPos ? this.lockPos.y : g.y,
+      x: vx,
+      y: vy,
       ok: g.ok || !!this.lockPos,
       dwellProgress: allowDwell && this.currentTarget ? Math.min(1, this.dwellAcc / this.dwellMs) : 0,
       winking: this.winking,
       locked: !!this.lockPos,
+      snapped,
     };
     this.lastVisual = state;
     this.visualCbs.forEach((cb) => cb(state));
